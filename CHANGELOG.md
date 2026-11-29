@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.0
+
+- `config.example.json` at the repository root shows the config file's
+  shape with every key, and a test ties its keys to the README's key table
+  and checks that it renders without a Stop line.
+
 ## 0.3.0
 
 - `session_note.py write` takes an optional, repeatable `--project NAME`: a

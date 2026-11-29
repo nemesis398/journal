@@ -59,6 +59,9 @@ The skill reads its values from the file named by `JOURNAL_CONFIG`, else
 }
 ```
 
+`config.example.json` at the repository root shows the same shape with every
+key; `/galdr:setup` reads it.
+
 | Key | Type | What it is |
 | --- | --- | --- |
 | `user.name` | string, optional | the user's name, shown in the Values block when set; the skill never stops without it |

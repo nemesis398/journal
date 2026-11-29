@@ -1,0 +1,11 @@
+{
+  "user": { "name": "Alice" },
+  "vault": { "root": "/home/alice/Notes", "area": "AI", "commit": "notes-commit" },
+  "journal": {
+    "dailyNote": true,
+    "protectedSection": "## Logbook",
+    "languageRule": "English for tooling, the user's own language for prose.",
+    "proseCheck": "prose-check",
+    "check": "notes-lint"
+  }
+}
