@@ -1,10 +1,40 @@
 # journal
 
-A [Claude Code](https://claude.com/claude-code) skill that writes a session's
-noteworthy work into a session note in an [Obsidian](https://obsidian.md)
-vault: a decision whose reasoning will matter later, a non-obvious finding, or
-a finished artifact. A Stop hook reminds the session once, when it changed
-files and wrote no note.
+Writes what was worth remembering in a session into a note in an [Obsidian](https://obsidian.md) vault. A skill for [Claude Code](https://claude.com/claude-code).
+
+## Why
+
+A month later you remember that you solved something, but not how. The transcript has the answer somewhere between a thousand lines of output. A note with the decision, its reason and the wrong turn is found by a search.
+
+So the bar is high: a decision whose reasoning will matter later, a finding that wasn't obvious, or a finished artifact. Everything else stays out. A hook reminds the session once, when it changed files and wrote no note.
+
+## An example
+
+An invented one:
+
+```markdown
+---
+type: session
+domain:
+  - homelab
+updated: 2026-12-14
+description: "One script makes the pictures of every style"
+generated: claude/demo
+---
+
+# Pictures for the style gallery
+
+Day: [[Monday, 14. Dec 2026 (W51)]]
+
+## Done
+
+- The README of the style gallery shows all 15 styles, each with three pictures.
+
+## Decisions
+
+- The pictures are made by a script instead of by hand, **because a style
+  changes more often than anybody would redo 45 pictures**.
+```
 
 ## What it does
 
