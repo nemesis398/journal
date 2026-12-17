@@ -12,8 +12,14 @@ journal's state root maps each session id to its note, so a session resumed
 on another day extends the note it started instead of opening a second one.
 
 Exit 0 on a write, 2 on input it refuses, 3 outside an attended session. Only
-an interactive main session writes a session note, and a headless `claude -p`
-run has CLAUDE_CODE_SESSION_ATTENDED=0.
+an interactive main session writes a session note. Claude's
+CLAUDE_CODE_SESSION_ATTENDED=1 marks one, and a headless `claude -p` run has
+CLAUDE_CODE_SESSION_ATTENDED=0. Under Antigravity the session id is
+ANTIGRAVITY_CONVERSATION_ID when CLAUDE_CODE_SESSION_ID is unset. A headless
+`agy` run is refused whatever Claude's variables say. Otherwise Claude's
+variables win when set; without them a run is attended when
+ANTIGRAVITY_AGENT=1, it is not headless, and ANTIGRAVITY_CONVERSATION_ID
+equals ANTIGRAVITY_ROOT_CONVERSATION_ID.
 
 Stdlib only.
 """
@@ -27,6 +33,7 @@ import sys
 from datetime import date
 from pathlib import Path, PurePosixPath
 
+import antigravity_headless
 import daily_note as dn
 import journal_state as js
 import skill_values as sv
@@ -48,6 +55,41 @@ _UNSAFE = re.compile(r'[/\\:#^\[\]|?*"<>]')
 _SESSION = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 # A one-word domain goes into the flow list bare, the way Obsidian writes it.
 _BARE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]*")
+
+
+def default_session() -> str:
+    """The session id from Claude's variable, else Antigravity's."""
+    return (os.environ.get("CLAUDE_CODE_SESSION_ID")
+            or os.environ.get("ANTIGRAVITY_CONVERSATION_ID", ""))
+
+
+def is_attended() -> bool:
+    """Whether this is an interactive main session that may write a note.
+
+    A headless Antigravity run is refused whatever Claude's variables say: an
+    `agy -p` started from an attended Claude Code shell inherits its
+    attendance marker and session id. Otherwise Claude's
+    CLAUDE_CODE_SESSION_ATTENDED decides when its variable is set, and only
+    exactly "1" attends. Without Claude's variables Antigravity attends when
+    ANTIGRAVITY_AGENT=1, the run is not headless, and the conversation is the
+    root one. A Claude session id without the attendance marker stays a
+    refusal, because Claude's variables win when set.
+    """
+    if "CLAUDE_CODE_SESSION_ATTENDED" in os.environ:
+        if os.environ["CLAUDE_CODE_SESSION_ATTENDED"] != "1":
+            return False
+        if os.environ.get("ANTIGRAVITY_AGENT") == "1":
+            return not antigravity_headless.is_headless()
+        return True
+    if os.environ.get("CLAUDE_CODE_SESSION_ID"):
+        return False
+    if os.environ.get("ANTIGRAVITY_AGENT") != "1":
+        return False
+    conversation = os.environ.get("ANTIGRAVITY_CONVERSATION_ID", "")
+    root = os.environ.get("ANTIGRAVITY_ROOT_CONVERSATION_ID", "")
+    if not conversation or conversation != root:
+        return False
+    return not antigravity_headless.is_headless()
 
 
 def safe_title(title: str) -> str:
@@ -353,7 +395,8 @@ def _write(session: str, title: str, domains: list[str], description: str,
            body: str, d: date, dry_run: bool = False,
            projects: list[str] | None = None) -> tuple[Path, str, str]:
     if not session:
-        raise ValueError("no session id: pass --session, or run where CLAUDE_CODE_SESSION_ID is set")
+        raise ValueError("no session id: pass --session, or run where CLAUDE_CODE_SESSION_ID "
+                         "or ANTIGRAVITY_CONVERSATION_ID is set")
     if not _SESSION.fullmatch(session):
         raise ValueError(f"{session!r} is not a session id")
     if not safe_title(title):
@@ -418,16 +461,17 @@ def main(argv: list[str] | None = None) -> int:
                      help="name of an existing project hub, once per hub; written as a [[link]]")
     cmd.add_argument("--body-file", required=True,
                      help=f"the text under ## headings, each one of: {', '.join(SECTIONS)}")
-    cmd.add_argument("--session", default=os.environ.get("CLAUDE_CODE_SESSION_ID", ""),
-                     help="default: $CLAUDE_CODE_SESSION_ID")
+    cmd.add_argument("--session", default=default_session(),
+                     help="default: $CLAUDE_CODE_SESSION_ID, else $ANTIGRAVITY_CONVERSATION_ID")
     cmd.add_argument("--date", help="YYYY-MM-DD, default today")
     cmd.add_argument("--dry-run", action="store_true", help="print the note instead of writing it")
     args = parser.parse_args(argv)
 
     # Ahead of the body and of --dry-run, so an unattended run gets nothing.
     # Only argparse goes first, so that --help works anywhere.
-    if os.environ.get("CLAUDE_CODE_SESSION_ATTENDED") != "1":
-        print("session_note: not an attended session (CLAUDE_CODE_SESSION_ATTENDED is not 1); "
+    if not is_attended():
+        print("session_note: not an attended session (CLAUDE_CODE_SESSION_ATTENDED is not 1 "
+              "and this is not an interactive main Antigravity session); "
               "only an interactive main session writes a session note", file=sys.stderr)
         return 3
     try:

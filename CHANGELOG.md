@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0
+
+- Antigravity support: a native manifest (`.antigravity-plugin/plugin.json`)
+  and a root `hooks.json` run a Stop adapter under `agy` that reads
+  Antigravity's transcript and asks once per conversation for the session
+  note, after two quiet turns and only when fully idle. It stands down in a
+  headless run (`agy -p`, `--print` or `--prompt` among its ancestors) and in
+  a subagent.
+- `session_note.py` works from agy: it takes `ANTIGRAVITY_CONVERSATION_ID` as
+  the session and counts agy's interactive main conversation as attended. A
+  headless agy run is refused even when it inherits Claude's variables.
+- Both harnesses share their helpers in `scripts/adapter_common.py`; Claude
+  Code's behavior is unchanged.
+
 ## 0.4.0
 
 - `config.example.json` at the repository root shows the config file's
