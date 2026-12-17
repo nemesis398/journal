@@ -69,6 +69,13 @@ def quiet_turn():
     return [user_step("why?"), model_step(content="Because.")]
 
 
+def injected_step(source="SYSTEM"):
+    """A USER_INPUT step that is not the user's own."""
+    return {"source": source, "type": "USER_INPUT", "status": "DONE",
+            "created_at": "2026-12-17T12:00:00Z",
+            "content": "<USER_REQUEST>\ninjected\n</USER_REQUEST>"}
+
+
 def tool_turn(name, **args):
     return [user_step("write it up"),
             model_step([{"name": name, "args": args}], content=None)]
@@ -231,6 +238,22 @@ class TestFires(StopCase):
 
     def test_a_missing_transcript_stands_down(self):
         self.assertEmpty(self.drive(self.payload(None)))
+
+    def test_only_the_users_own_steps_open_a_turn(self):
+        # A USER_INPUT step whose source is not USER_EXPLICIT does not open a
+        # turn: after one quiet turn it must not hide the edit still in the
+        # trailing two turns.
+        for source in ("SYSTEM", "USER_IMPLICIT", None):
+            with self.subTest(source=source):
+                path = self.transcript(
+                    edit_turn(), quiet_turn(), [injected_step(source)],
+                    name=f"injected-{source}.jsonl")
+                self.assertEmpty(self.drive(self.payload(path)))
+
+    def test_an_injected_step_between_turns_does_not_break_the_count(self):
+        path = self.transcript(
+            edit_turn(), [injected_step()], quiet_turn(), quiet_turn())
+        self.assertContinues(self.drive(self.payload(path)))
 
 
 class TestHeadlessAndSubagent(StopCase):

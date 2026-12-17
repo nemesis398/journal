@@ -8,24 +8,20 @@ for the event: {} on Stop, the only event journal hooks.
 from __future__ import annotations
 
 import json
-import os
-import re
 import sys
 import traceback
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import journal_state as js  # noqa: E402
-
-TAIL_BYTES = 262_144
-
-# Same rule as the Claude adapter: a run of session_note.py with its `write`
-# verb where a command starts, including a quoted plugin path and interpreter
-# prefixes. Mentions of the writer do not count.
-SESSION_NOTE_WRITE = re.compile(
-    r"(?:^|[;&|(\n])\s*(?:(?:\w+=\S*|env|timeout\s+\d\S*)\s+)*"
-    r"(?:\S*python3?(?:\s+-\S+)*\s+)?"
-    r"(?:\"[^\"\n]*|'[^'\n]*|\S*)session_note\.py[\"']?\s+write\b")
+from adapter_common import (  # noqa: E402
+    SESSION_NOTE_WRITE,
+    _tail_records,
+    _under,
+    commit_pattern,
+    disabled,
+    log,
+)
 
 # The captured edit and write tools, plus the other names Antigravity's own
 # translation of Claude's Edit and Write matchers uses.
@@ -36,44 +32,6 @@ EDIT_TOOLS = frozenset({
     "write_to_file",
     "multi_replace_file_content",
 })
-
-
-def disabled() -> bool:
-    """JOURNAL_DISABLED=1 and nothing else means off."""
-    return os.environ.get("JOURNAL_DISABLED") == "1"
-
-
-def log(message: str) -> None:
-    try:
-        target = js.state_root() / "journal.log"
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("a", encoding="utf-8") as fh:
-            fh.write(message.rstrip() + "\n")
-    except Exception:
-        pass
-
-
-def _tail_records(path: str, tail_bytes: int = TAIL_BYTES):
-    """Parsed records from the tail of the Antigravity transcript, oldest
-    first. Each line is one step object in the transcript's JSONL format."""
-    try:
-        with open(path, "rb") as fh:
-            fh.seek(0, os.SEEK_END)
-            size = fh.tell()
-            fh.seek(max(0, size - tail_bytes))
-            chunk = fh.read().decode("utf-8", "ignore")
-    except (OSError, TypeError, ValueError):
-        return
-    for line in chunk.splitlines():
-        line = line.strip()
-        if not line.startswith("{"):
-            continue
-        try:
-            record = json.loads(line)
-        except ValueError:
-            continue
-        if isinstance(record, dict):
-            yield record
 
 
 def _tool_calls(record: dict):
@@ -93,44 +51,25 @@ def _path(args: dict) -> str | None:
     return None
 
 
-def _under(file_path, folder: Path | None) -> bool:
-    """Whether `file_path` lies in `folder`, both resolved. False without a
-    folder or a path, and for a path that cannot be resolved."""
-    if folder is None or not file_path:
-        return False
-    try:
-        return Path(str(file_path)).expanduser().resolve().is_relative_to(folder)
-    except (OSError, RuntimeError, ValueError):
-        return False
-
-
-def commit_pattern(command: str | None) -> re.Pattern | None:
-    """What a run of the vault's commit command looks like, or None.
-
-    `command` is `vault.commit`, run as `COMMAND MESSAGE PATH...`; it changes
-    files as `git commit` does.
-    """
-    if not command or not command.strip():
-        return None
-    return re.compile(r"(?:^|[;&|(\n])\s*" + re.escape(command.strip()) + r"\s")
-
-
 def turns(transcript_path: str, commit: str | None = None,
           sessions: Path | None = None) -> list[dict]:
     """One dict per user turn: {"modified": bool, "journalled": bool}.
 
-    A turn opens at a USER_INPUT step. PLANNER_RESPONSE steps carry the tool
-    calls, each with a name and an args object; GENERIC steps are tool
-    results and do not open a turn. The rules for what edits a file, commits
-    or writes the session note are the journal's own; only the transcript
-    shape and Antigravity's tool and argument names are this adapter's.
+    A turn opens at the user's own USER_INPUT step, whose source is
+    USER_EXPLICIT; an injected USER_INPUT step does not open one.
+    PLANNER_RESPONSE steps carry the tool calls, each with a name and an args
+    object; GENERIC steps are tool results and do not open a turn. The rules
+    for what edits a file, commits or writes the session note are the
+    journal's own; only the transcript shape and Antigravity's tool and
+    argument names are this adapter's.
     """
     committed = commit_pattern(commit)
     out: list[dict] = []
     for record in _tail_records(transcript_path):
         kind = record.get("type")
         if kind == "USER_INPUT":
-            out.append({"modified": False, "journalled": False})
+            if record.get("source") == "USER_EXPLICIT":
+                out.append({"modified": False, "journalled": False})
             continue
         if kind != "PLANNER_RESPONSE" or not out:
             continue

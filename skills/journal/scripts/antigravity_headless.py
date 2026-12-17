@@ -60,25 +60,31 @@ def _read_proc(pid: int, root: str = "/proc"):
 
 
 def _read_ps(pid: int, run=subprocess.run):
-    """(ppid, argv) for `pid` from `ps`, or None if it cannot be read."""
+    """(ppid, argv) for `pid` from `ps`, or None if it cannot be read.
+
+    `ps` prints `args` unquoted, so a program path with a space would split
+    into several tokens; the program name comes from `ucomm` and the flags
+    from the arguments after the executable token.
+    """
     try:
-        done = run(["ps", "-o", "ppid=,args=", "-p", str(pid)],
+        done = run(["ps", "-o", "ppid=,ucomm=,args=", "-p", str(pid)],
                    capture_output=True, text=True, timeout=2)
     except (OSError, subprocess.SubprocessError):
         return None
     if done.returncode != 0:
         return None
-    parts = done.stdout.strip().split(None, 1)
-    if len(parts) != 2:
+    parts = done.stdout.strip().split(None, 2)
+    if len(parts) < 2:
         return None
     try:
         ppid = int(parts[0])
-        argv = shlex.split(parts[1])
+        program = parts[1]
+        argv = shlex.split(parts[2])[1:] if len(parts) == 3 else []
     except ValueError:
         return None
-    if not argv:
+    if not program:
         return None
-    return ppid, argv
+    return ppid, [program, *argv]
 
 
 def process_info(pid: int):

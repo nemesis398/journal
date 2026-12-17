@@ -80,6 +80,31 @@ class Matrix(AttendedCase):
         self.assertIn("generated: claude/claude-1\n", self.text())
         self.assertEqual(check.call_count, 0)
 
+    def test_claude_attended_without_agy_never_walks_processes(self):
+        code, out, err, check = self.run_main({
+            "CLAUDE_CODE_SESSION_ATTENDED": "1",
+            "CLAUDE_CODE_SESSION_ID": "claude-1"}, headless=True)
+        self.assertEqual((code, err), (0, ""))
+        self.assertIn("created", out)
+        self.assertEqual(self.map_keys(), ["claude-1"])
+        self.assertEqual(check.call_count, 0)
+
+    def test_claude_attended_with_agy_headless_is_refused(self):
+        # An `agy -p` started from an attended Claude Code shell inherits its
+        # attendance marker and session id; the headless agy run must win.
+        code, out, err, check = self.run_main({
+            "CLAUDE_CODE_SESSION_ATTENDED": "1",
+            "CLAUDE_CODE_SESSION_ID": "claude-1",
+            "ANTIGRAVITY_AGENT": "1",
+            "ANTIGRAVITY_CONVERSATION_ID": "conv-main",
+            "ANTIGRAVITY_ROOT_CONVERSATION_ID": "conv-main",
+        }, headless=True)
+        self.assertEqual(code, 3, err)
+        self.assertEqual(out, "")
+        self.assertIn("attended", err)
+        self.assertEqual(check.call_count, 1)
+        self.assertWroteNothing()
+
     def test_claude_zero_with_agy_variables_stays_refused(self):
         for value in ("0", "", "true", " 1"):
             with self.subTest(attended=value):

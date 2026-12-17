@@ -16,6 +16,8 @@ allowed-tools: Bash(python3 -B "${CLAUDE_SKILL_DIR}/scripts/skill_values.py" ren
 # journal
 !`python3 -B "${CLAUDE_SKILL_DIR}/scripts/skill_values.py" render`
 
+Under Antigravity `${CLAUDE_SKILL_DIR}` is empty: wherever a command below uses it, put the absolute path of this skill's directory in its place.
+
 The Values block above holds the user's values for this skill. A line that
 says **Stop.** names a value that is not set: stop, and tell the user which
 value to set in which file, and so does a line that says **invalid**. A line
@@ -57,8 +59,8 @@ puts its candidate entry in its report to the parent.
 
 Under Antigravity (`agy`), the writer takes the session id from
 `ANTIGRAVITY_CONVERSATION_ID` when `CLAUDE_CODE_SESSION_ID` is unset. It
-refuses headless runs and subagents, where `ANTIGRAVITY_CONVERSATION_ID`
-differs from `ANTIGRAVITY_ROOT_CONVERSATION_ID`.
+refuses headless runs. It also refuses subagents, where
+`ANTIGRAVITY_CONVERSATION_ID` differs from `ANTIGRAVITY_ROOT_CONVERSATION_ID`.
 
 ## Never the protected section
 

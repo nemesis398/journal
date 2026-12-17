@@ -129,9 +129,33 @@ class Readers(unittest.TestCase):
 
     def test_ps_reader_returns_the_parent_and_argument_vector(self):
         done = subprocess.CompletedProcess(
-            ["ps"], 0, stdout="  45 /usr/bin/agy --prompt hello\n", stderr="")
+            ["ps"], 0, stdout="  45 agy /usr/bin/agy --prompt hello\n", stderr="")
         self.assertEqual(ah._read_ps(123, run=lambda *a, **k: done),
-                         (45, ["/usr/bin/agy", "--prompt", "hello"]))
+                         (45, ["agy", "--prompt", "hello"]))
+
+    def test_ps_reader_keeps_the_program_name_when_the_path_has_a_space(self):
+        for flags, expected in (("--print hello", True),
+                                ("--prompt-interactive hi", False)):
+            with self.subTest(flags=flags):
+                done = subprocess.CompletedProcess(
+                    ["ps"], 0,
+                    stdout=f"  45 agy /opt/my tools/agy {flags}\n", stderr="")
+                info = ah._read_ps(123, run=lambda *a, **k: done)
+                self.assertIsNotNone(info)
+                self.assertEqual(info[0], 45)
+                self.assertEqual(ah.headless_argv(info[1]), expected)
+
+    def test_ps_with_a_space_in_the_path_still_finds_the_agy_ancestor(self):
+        done = subprocess.CompletedProcess(
+            ["ps"], 0,
+            stdout="  45 agy /opt/my tools/agy --print hello\n", stderr="")
+
+        def lookup(pid):
+            if pid == 45:
+                return ah._read_ps(pid, run=lambda *a, **k: done)
+            return {SELF: (90, ["python3"]), 90: (45, ["/bin/bash"])}.get(pid)
+
+        self.assertTrue(ah.is_headless(pid=SELF, table=lookup))
 
     def test_ps_reader_returns_none_when_ps_fails_or_prints_nothing(self):
         failed = subprocess.CompletedProcess(["ps"], 1, stdout="", stderr="")

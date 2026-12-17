@@ -15,10 +15,11 @@ Exit 0 on a write, 2 on input it refuses, 3 outside an attended session. Only
 an interactive main session writes a session note. Claude's
 CLAUDE_CODE_SESSION_ATTENDED=1 marks one, and a headless `claude -p` run has
 CLAUDE_CODE_SESSION_ATTENDED=0. Under Antigravity the session id is
-ANTIGRAVITY_CONVERSATION_ID when CLAUDE_CODE_SESSION_ID is unset, and a run is
-attended when ANTIGRAVITY_AGENT=1, it is not headless, and
-ANTIGRAVITY_CONVERSATION_ID equals ANTIGRAVITY_ROOT_CONVERSATION_ID. Claude's
-variables win when set.
+ANTIGRAVITY_CONVERSATION_ID when CLAUDE_CODE_SESSION_ID is unset. A headless
+`agy` run is refused whatever Claude's variables say. Otherwise Claude's
+variables win when set; without them a run is attended when
+ANTIGRAVITY_AGENT=1, it is not headless, and ANTIGRAVITY_CONVERSATION_ID
+equals ANTIGRAVITY_ROOT_CONVERSATION_ID.
 
 Stdlib only.
 """
@@ -65,14 +66,21 @@ def default_session() -> str:
 def is_attended() -> bool:
     """Whether this is an interactive main session that may write a note.
 
-    Claude's CLAUDE_CODE_SESSION_ATTENDED decides when its variable is set,
-    and only exactly "1" attends. Otherwise Antigravity attends when
+    A headless Antigravity run is refused whatever Claude's variables say: an
+    `agy -p` started from an attended Claude Code shell inherits its
+    attendance marker and session id. Otherwise Claude's
+    CLAUDE_CODE_SESSION_ATTENDED decides when its variable is set, and only
+    exactly "1" attends. Without Claude's variables Antigravity attends when
     ANTIGRAVITY_AGENT=1, the run is not headless, and the conversation is the
     root one. A Claude session id without the attendance marker stays a
     refusal, because Claude's variables win when set.
     """
     if "CLAUDE_CODE_SESSION_ATTENDED" in os.environ:
-        return os.environ["CLAUDE_CODE_SESSION_ATTENDED"] == "1"
+        if os.environ["CLAUDE_CODE_SESSION_ATTENDED"] != "1":
+            return False
+        if os.environ.get("ANTIGRAVITY_AGENT") == "1":
+            return not antigravity_headless.is_headless()
+        return True
     if os.environ.get("CLAUDE_CODE_SESSION_ID"):
         return False
     if os.environ.get("ANTIGRAVITY_AGENT") != "1":
