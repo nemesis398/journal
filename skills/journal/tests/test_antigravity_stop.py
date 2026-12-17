@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -28,6 +29,15 @@ STOP_CONFIG = {"vault": {"root": "/notes/vault"},
                            "languageRule": "English."}}
 SESSION_NOTE = "/notes/vault/AI/sessions/2026-10-17 Stop hooks.md"
 WRITER = "~/.claude/skills/journal/scripts/session_note.py"
+
+PARENT = 2
+AGY = 3
+INIT = 4
+INTERACTIVE_TABLE = {PARENT: (INIT, ["/bin/bash"]),
+                     INIT: (0, ["/sbin/init"])}
+HEADLESS_TABLE = {PARENT: (AGY, ["/bin/bash"]),
+                  AGY: (INIT, ["/usr/bin/agy", "--print"]),
+                  INIT: (0, ["/sbin/init"])}
 
 
 def user_step(text="do it"):
@@ -107,13 +117,26 @@ class StopCase(unittest.TestCase):
         base.update(extra)
         return base
 
-    def drive(self, payload, **env):
+    def drive_with_table(self, payload, table, **env):
         text = payload if isinstance(payload, str) else json.dumps(payload)
+        driver = (
+            "import os, sys\n"
+            f"sys.path.insert(0, {str(ADAPTER.parent)!r})\n"
+            "import _common, stop\n"
+            "table = {os.getpid(): (2, ['python3'])}\n"
+            f"table.update({table!r})\n"
+            "def handler(data):\n"
+            "    return stop.handle(data, table=table)\n"
+            "_common.run(handler)\n"
+        )
         return subprocess.run(
-            [sys.executable, "-B", str(ADAPTER)],
+            [sys.executable, "-B", "-c", driver],
             input=text, capture_output=True, text=True,
             env=subprocess_env(JOURNAL_CONFIG=str(self.config),
                                JOURNAL_STATE_ROOT=str(self.state_root), **env))
+
+    def drive(self, payload, **env):
+        return self.drive_with_table(payload, INTERACTIVE_TABLE, **env)
 
     def assertEmpty(self, done):
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -208,6 +231,55 @@ class TestFires(StopCase):
 
     def test_a_missing_transcript_stands_down(self):
         self.assertEmpty(self.drive(self.payload(None)))
+
+
+class TestHeadlessAndSubagent(StopCase):
+    def standdown_reason(self):
+        records = list(self.state_root.rglob("standdown.json"))
+        self.assertEqual(len(records), 1)
+        return json.loads(records[0].read_text(encoding="utf-8"))["reason"]
+
+    def stamps(self):
+        return [p for p in self.state_root.rglob("*.json")
+                if p.name != "standdown.json"]
+
+    def test_a_headless_run_is_not_nudged(self):
+        payload = self.payload(FIXTURE_TRANSCRIPT)
+        self.assertEmpty(self.drive_with_table(payload, HEADLESS_TABLE))
+        self.assertEqual(self.standdown_reason(), "headless")
+        self.assertEqual(self.stamps(), [])
+
+    def test_a_subagent_is_not_nudged(self):
+        payload = self.payload(FIXTURE_TRANSCRIPT,
+                               rootConversationId="conversation-root",
+                               conversationId="conversation-child")
+        self.assertEmpty(self.drive_with_table(payload, INTERACTIVE_TABLE))
+        self.assertEqual(self.standdown_reason(), "subagent")
+        self.assertEqual(self.stamps(), [])
+
+    def test_a_main_conversation_with_matching_root_is_nudged(self):
+        payload = self.payload(FIXTURE_TRANSCRIPT,
+                               rootConversationId="conversation-1")
+        self.assertContinues(self.drive_with_table(payload, INTERACTIVE_TABLE))
+
+    def test_headless_and_subagent_stand_down_before_config_and_stamp(self):
+        self.config.unlink()
+        cases = (
+            ("headless", self.payload(FIXTURE_TRANSCRIPT), HEADLESS_TABLE),
+            ("subagent", self.payload(FIXTURE_TRANSCRIPT,
+                                      rootConversationId="conversation-root",
+                                      conversationId="conversation-child"),
+             INTERACTIVE_TABLE),
+        )
+        for reason, payload, table in cases:
+            with self.subTest(reason=reason):
+                if self.state_root.exists():
+                    shutil.rmtree(self.state_root)
+                done = self.drive_with_table(payload, table)
+                self.assertEmpty(done)
+                self.assertEqual(done.stderr, "")
+                self.assertEqual(self.standdown_reason(), reason)
+                self.assertEqual(self.stamps(), [])
 
 
 class TestConfig(StopCase):

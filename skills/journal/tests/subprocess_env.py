@@ -17,5 +17,10 @@ def subprocess_env(disabled: bool = False, **overrides: str) -> dict:
     env["JOURNAL_CONFIG"] = os.devnull + ".absent"
     # No vault but the one a test hands in.
     env.pop("JOURNAL_VAULT", None)
+    # No Antigravity harness state from the shell that runs the tests; a test
+    # that wants it passes it in overrides.
+    for name in ("ANTIGRAVITY_AGENT", "ANTIGRAVITY_CONVERSATION_ID",
+                 "ANTIGRAVITY_ROOT_CONVERSATION_ID"):
+        env.pop(name, None)
     env.update(overrides)
     return env

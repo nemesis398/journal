@@ -55,6 +55,11 @@ headless run, but a subagent inherits its parent's session id and would write
 into the parent's note, so that half of the rule is yours to keep. A subagent
 puts its candidate entry in its report to the parent.
 
+Under Antigravity (`agy`), the writer takes the session id from
+`ANTIGRAVITY_CONVERSATION_ID` when `CLAUDE_CODE_SESSION_ID` is unset. It
+refuses headless runs and subagents, where `ANTIGRAVITY_CONVERSATION_ID`
+differs from `ANTIGRAVITY_ROOT_CONVERSATION_ID`.
+
 ## Never the protected section
 
 When the daily note is off, skip this section: there is no daily note to

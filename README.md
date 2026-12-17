@@ -85,7 +85,12 @@ through the native adapter at
 Antigravity's `Stop` input and answers with Antigravity's `continue` reply.
 Journal hooks only `Stop`, which Antigravity has, so no hook event is lost.
 The reminder fires only when `fullyIdle` is true and stays quiet while
-`continuationActive` is true. The `continue` reply and the
+`continuationActive` is true. It also stands down in a headless run and in a
+subagent, where `conversationId` differs from `rootConversationId`. Under
+`agy` the writer takes the session id from `ANTIGRAVITY_CONVERSATION_ID` when
+`CLAUDE_CODE_SESSION_ID` is unset, and refuses headless runs and subagents
+(`ANTIGRAVITY_CONVERSATION_ID` different from `ANTIGRAVITY_ROOT_CONVERSATION_ID`).
+The `continue` reply and the
 `continuationActive` input have not been seen working in `agy` yet: no
 capture proves them, so treat the reminder as unproven until a live session
 shows it taking effect. The same config keys and Python requirement apply.

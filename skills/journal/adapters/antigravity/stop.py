@@ -7,6 +7,7 @@ import os
 import sys
 
 import _common
+import antigravity_headless
 import session_note
 import skill_values as sv
 from _common import js
@@ -20,8 +21,19 @@ NUDGE = ("This session changed files and has not written a session note. "
          "does, say so in one line and carry on.")
 
 
-def handle(payload: dict) -> dict | None:
+def handle(payload: dict, table=None) -> dict | None:
     cwd = payload.get("cwd")
+
+    # A headless run never gets a reminder, and neither does a subagent,
+    # whose conversation differs from the root one. Both stand down before
+    # a stamp is read or written.
+    if antigravity_headless.is_headless(table=table):
+        js.record_standdown(cwd, "stop", "headless")
+        return None
+    root = payload.get("rootConversationId")
+    if root is not None and payload.get("conversationId") != root:
+        js.record_standdown(cwd, "stop", "subagent")
+        return None
 
     transcript = payload.get("transcriptPath")
     if not transcript:
