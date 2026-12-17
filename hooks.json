@@ -1,0 +1,11 @@
+{
+  "journal": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "python3 -B ./skills/journal/adapters/antigravity/stop.py",
+        "timeout": 30
+      }
+    ]
+  }
+}

@@ -71,6 +71,25 @@ render (`allowed-tools` in `SKILL.md`), so that line needs no approval of its
 own. The skill itself still needs your approval once, the first time it
 loads.
 
+## Antigravity
+
+In [Antigravity](https://antigravity.google) (`agy`), install the plugin with:
+
+```text
+agy plugin install https://github.com/nemesis398/journal
+```
+
+The journal skill is installed with the plugin, and the Stop reminder runs
+through the native adapter at
+`skills/journal/adapters/antigravity/stop.py`. The adapter reads
+Antigravity's `Stop` input and answers with Antigravity's `continue` reply.
+Journal hooks only `Stop`, which Antigravity has, so no hook event is lost.
+The reminder fires only when `fullyIdle` is true and stays quiet while
+`continuationActive` is true. The `continue` reply and the
+`continuationActive` input have not been seen working in `agy` yet: no
+capture proves them, so treat the reminder as unproven until a live session
+shows it taking effect. The same config keys and Python requirement apply.
+
 ## Config
 
 The skill reads its values from the file named by `JOURNAL_CONFIG`, else
