@@ -45,6 +45,7 @@ from frontmatter import parse_frontmatter
 AREA_KEY = "vault.area"
 DEFAULT_AREA = "AI"
 DAILY_KEY = "journal.dailyNote"
+LOG_KEY = "journal.log"
 
 SECTIONS = ("Done", "Decisions", "Findings", "Memory candidates", "Next")
 
@@ -107,11 +108,28 @@ class BadDailyNote(ValueError, LookupError):
     """`journal.dailyNote` is set to something other than true or false."""
 
 
+class BadLog(ValueError, LookupError):
+    """`journal.log` is not a folder inside the vault."""
+
+
 def _raw(key: str, values: dict | None):
     node = sv.load() if values is None else values
     for part in key.split("."):
         node = node.get(part) if isinstance(node, dict) else None
     return node
+
+
+def _path_problem(node) -> str | None:
+    """Why `node` is no path inside the vault, or None when it is one."""
+    if not isinstance(node, str):
+        return "must be a string"
+    if "\\" in node:
+        return "must not hold a backslash"
+    if PurePosixPath(node.strip()).is_absolute():
+        return "must be a relative path, not an absolute one"
+    if ".." in PurePosixPath(node.strip()).parts:
+        return "must not hold .."
+    return None
 
 
 def area(values: dict | None = None) -> PurePosixPath:
@@ -124,15 +142,7 @@ def area(values: dict | None = None) -> PurePosixPath:
     node = _raw(AREA_KEY, values)
     if node is None:
         return PurePosixPath(DEFAULT_AREA)
-    problem = None
-    if not isinstance(node, str):
-        problem = "must be a string"
-    elif "\\" in node:
-        problem = "must not hold a backslash"
-    elif PurePosixPath(node.strip()).is_absolute():
-        problem = "must be a relative path, not an absolute one"
-    elif ".." in PurePosixPath(node.strip()).parts:
-        problem = "must not hold .."
+    problem = _path_problem(node)
     if problem:
         raise BadArea(f"`{AREA_KEY}` in `{sv.path()}` {problem}: {node!r}. "
                       "Use a path inside the vault such as AI, or \"\" for the vault root")
@@ -148,6 +158,30 @@ def daily_note(values: dict | None = None) -> bool:
     if not isinstance(node, bool):
         raise BadDailyNote(f"`{DAILY_KEY}` in `{sv.path()}` must be true or false: {node!r}")
     return node
+
+
+def log_set(values: dict | None = None) -> bool:
+    """Whether `journal.log` holds anything, also a value log_folder()
+    refuses. An empty string counts as not set."""
+    node = _raw(LOG_KEY, values)
+    return node is not None and not (isinstance(node, str) and not node.strip())
+
+
+def log_folder(values: dict | None = None) -> PurePosixPath | None:
+    """`journal.log`, the folder of the log inside the vault, or None when it
+    is not set and the skill writes session notes. Checked like area(); the
+    vault root is refused too, since every edit in the vault would then count
+    as a log line. Raises BadLog naming the key."""
+    if not log_set(values):
+        return None
+    node = _raw(LOG_KEY, values)
+    problem = _path_problem(node)
+    if problem is None and not PurePosixPath(node.strip()).parts:
+        problem = "must name a folder below the vault root"
+    if problem:
+        raise BadLog(f"`{LOG_KEY}` in `{sv.path()}` {problem}: {node!r}. Use a folder "
+                     "inside the vault such as Log, or leave the key out for session notes")
+    return PurePosixPath(node.strip())
 
 
 def sessions_dir() -> Path:

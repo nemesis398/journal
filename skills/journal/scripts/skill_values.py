@@ -32,6 +32,7 @@ TEXT_KEYS = [
     ("user.name", str),
     ("vault.root", str),
     ("vault.area", str),
+    ("journal.log", str),
     ("journal.dailyNote", bool),
     ("journal.protectedSection", str),
     ("journal.languageRule", str),
@@ -65,8 +66,9 @@ STEPS = {
 }
 
 # Keys that never stop anything: printed when set, left out when not.
-OPTIONAL = {"user.name", "vault.area", "journal.dailyNote"}
+OPTIONAL = {"user.name", "vault.area", "journal.log", "journal.dailyNote"}
 
+LOG_KEY = "journal.log"
 DAILY_KEY = "journal.dailyNote"
 PROTECTED_KEY = "journal.protectedSection"
 
@@ -82,11 +84,27 @@ def _area(values: dict) -> str:
         return f"invalid: {exc}"
 
 
-def _daily(values: dict) -> str | None:
-    """No line while the daily note is on, the default; when off, the line
-    that frames every step about it."""
+def _log(values: dict) -> str:
+    """Which of the two the vault keeps: session notes, or the log and its
+    folder. A bad value shows its message."""
     import session_note
 
+    try:
+        folder = session_note.log_folder(values)
+    except session_note.BadLog as exc:
+        return f"invalid: {exc}"
+    if folder is None:
+        return "off. The skill writes session notes"
+    return f"{folder.as_posix()}. The skill adds lines to the log there, and session notes are off"
+
+
+def _daily(values: dict) -> str | None:
+    """No line while the daily note is on, the default; when off, the line
+    that frames every step about it. The log never needs the daily note."""
+    import session_note
+
+    if session_note.log_set(values):
+        return "off. Skip every step about the daily note"
     try:
         on = session_note.daily_note(values)
     except session_note.BadDailyNote as exc:
@@ -96,27 +114,34 @@ def _daily(values: dict) -> str | None:
 
 def _protected(values: dict) -> str | None:
     """The protected section, needed only while the daily note is on."""
+    import session_note
+
     value = get(PROTECTED_KEY, str, values)
-    if value is None and get(DAILY_KEY, bool, values) is False:
+    if value is None and (session_note.log_set(values)
+                          or get(DAILY_KEY, bool, values) is False):
         return "not needed, the daily note is off"
     return value
 
 
 # Keys that show a value of their own, also when the key is not set.
-SHOWN = {"vault.area": _area, DAILY_KEY: _daily, PROTECTED_KEY: _protected}
+SHOWN = {"vault.area": _area, LOG_KEY: _log, DAILY_KEY: _daily,
+         PROTECTED_KEY: _protected}
 
 
 def needed(values: dict | None = None) -> list[str]:
     """What the skill stops on: `missing` without the protected section when
-    the daily note is off, then `vault.area` and `journal.dailyNote` when
-    their value is refused. The Stop hook stays quiet while this is not empty."""
+    the daily note is off, then `vault.area`, `journal.log` and
+    `journal.dailyNote` when their value is refused, the last one only while
+    the log is off. The Stop hook stays quiet while this is not empty."""
     import session_note
 
     values = load() if values is None else values
     found = [key for key in missing(values)
              if not (key == PROTECTED_KEY and _protected(values) is not None)]
-    for key, check in (("vault.area", session_note.area),
-                       (DAILY_KEY, session_note.daily_note)):
+    checks = [("vault.area", session_note.area), (LOG_KEY, session_note.log_folder)]
+    if not session_note.log_set(values):
+        checks.append((DAILY_KEY, session_note.daily_note))
+    for key, check in checks:
         try:
             check(values)
         except ValueError:

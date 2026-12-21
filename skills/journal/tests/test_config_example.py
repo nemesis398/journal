@@ -71,6 +71,9 @@ class ConfigExample(unittest.TestCase):
         for line in done.stdout.splitlines():
             self.assertFalse(line.startswith("**Stop.**"), line)
             self.assertFalse(line.startswith("**Step"), line)
+        # The optional log is shown and stays off, so a copy keeps session notes.
+        self.assertIn("- `journal.log`: off.", done.stdout)
+        self.assertIn("log", self.example["journal"])
 
 
 if __name__ == "__main__":

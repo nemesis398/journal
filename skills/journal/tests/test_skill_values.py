@@ -300,6 +300,53 @@ class Render(FileCase):
         self.assertIn(f"- `journal.dailyNote`: invalid: `journal.dailyNote` in `{self.file}` "
                       "must be true or false: 'no'", sv.render(values).splitlines())
 
+    def log_values(self, folder, **journal) -> dict:
+        """FULL without the daily note's keys, and `journal.log` set."""
+        return {**FULL, "journal": {"languageRule": "x", "log": folder, **journal}}
+
+    def log_line(self, values: dict) -> str:
+        [line] = [x for x in sv.render(values).splitlines() if x.startswith("- `journal.log`")]
+        return line
+
+    def test_without_the_log_the_line_says_session_notes(self):
+        for values in (FULL, self.log_values("", protectedSection="## Logbook"),
+                       self.log_values(None, protectedSection="## Logbook")):
+            with self.subTest(journal=values["journal"]):
+                self.assertEqual(self.log_line(values),
+                                 "- `journal.log`: off. The skill writes session notes")
+                self.assertEqual(sv.needed(values), [])
+
+    def test_the_log_turns_session_notes_and_the_daily_note_off(self):
+        for folder, shown in (("Log", "Log"), ("Notes/Log/", "Notes/Log")):
+            # Whatever dailyNote holds, the log never needs the daily note.
+            for extra in ({}, {"dailyNote": True}, {"dailyNote": "no"}):
+                with self.subTest(folder=folder, extra=extra):
+                    values = self.log_values(folder, **extra)
+                    self.assertEqual(sv.needed(values), [])
+                    lines = sv.render(values).splitlines()
+                    self.assertIn(f"- `journal.log`: {shown}. The skill adds lines to the log there, "
+                                  "and session notes are off", lines)
+                    self.assertIn("- `journal.dailyNote`: off. Skip every step about "
+                                  "the daily note", lines)
+                    self.assertIn("- `journal.protectedSection`: not needed, the daily "
+                                  "note is off", lines)
+                    self.assertNotIn("Stop.", "\n".join(lines))
+
+    def test_the_log_still_needs_the_language_rule(self):
+        values = self.log_values("Log")
+        del values["journal"]["languageRule"]
+        self.assertEqual(sv.needed(values), ["journal.languageRule"])
+
+    def test_a_log_folder_outside_the_vault_is_refused(self):
+        for folder in ("/abs", "../x", "a\\b", 7, False, ".", "./"):
+            with self.subTest(folder=folder):
+                self.write("{}")
+                values = self.log_values(folder)
+                self.assertTrue(self.log_line(values).startswith(
+                    f"- `journal.log`: invalid: `journal.log` in `{self.file}` must "),
+                    self.log_line(values))
+                self.assertEqual(sv.needed(values), ["journal.log"])
+
     def test_a_list_or_object_prints_as_compact_json(self):
         self.assertEqual(sv.show({"a": ["b", "ü"]}), '{"a":["b","ü"]}')
         self.assertEqual(sv.show(["x", "y"]), '["x","y"]')

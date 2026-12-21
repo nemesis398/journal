@@ -54,6 +54,28 @@ Day: [[Monday, 14. Dec 2026 (W51)]]
 - **Never touches the protected section** of the daily note, the one heading
   that is the user's alone.
 
+## A log instead of session notes
+
+A vault whose notes already hold the decisions and the reports may want no
+second note per session, only a trace of what changed. Set `journal.log` to a
+folder, and the skill adds one line per change worth finding to a log there,
+one note per day and machine:
+
+```markdown
+---
+type: log
+created: 2026-12-14
+description: "Log of alpha on 2026-12-14."
+---
+
+- 14:05 [[Style gallery]]: every style has three pictures now, made by a script. Source: the script's run.
+```
+
+`scripts/log_note.py add --line TEXT` writes the line, and the Stop hook
+reminds of the log line instead of the session note. It counts a run of that
+script, an edit under the log folder and a shell append (`>>`) to a file
+there as the line. `session_note.py write` refuses while the log is on.
+
 ## Install
 
 In Claude Code, add the repository as a marketplace and install the plugin:
@@ -124,6 +146,7 @@ key; `/galdr:setup` reads it.
 | `vault.root` | string, an absolute path, required | the Obsidian vault |
 | `vault.area` | string, a relative path, optional | the folder inside the vault that holds `sessions/`; default `AI`, and `""` or `.` is the vault root. A trailing slash is dropped. An absolute path, `..` or a backslash is invalid, and the skill stops on it |
 | `vault.commit` | string, a command, optional | what commits the session note, run as `COMMAND MESSAGE PATH...`; the skill then never runs `git commit`. Without it the commit step is off: the note stays uncommitted and the skill says so |
+| `journal.log` | string, a relative path, optional | the folder inside the vault that holds the log, such as `Log`. Set, the skill adds lines to a log there instead of writing session notes, and never needs the daily note; see [A log instead of session notes](#a-log-instead-of-session-notes). Not set or `""`, it writes session notes. An absolute path, `..`, a backslash or the vault root is invalid, and the skill stops on it |
 | `journal.dailyNote` | boolean, optional | `false` turns off every step about the daily note: no Day link, no daily note created, and no need for `journal.protectedSection`; default `true` |
 | `journal.protectedSection` | string, a heading line, required while the daily note is on | the section of the daily note that is the user's alone: the skill never writes there, and puts its Capture section above it |
 | `journal.languageRule` | string, Markdown, required | which language a session note is written in, by subject |
@@ -137,11 +160,13 @@ set in which file; a missing, empty or malformed file counts as every key
 missing. The skill stops without `vault.root`, `journal.protectedSection` and
 `journal.languageRule`, so set all three before its first use; with
 `journal.dailyNote` set to `false`, it needs no `journal.protectedSection`.
-An invalid `vault.area` or `journal.dailyNote` stops it too. Without a
+With `journal.log` set, neither `journal.protectedSection` nor
+`journal.dailyNote` is read. An invalid `vault.area`, `journal.log` or
+`journal.dailyNote` stops it too. Without a
 checker the prose gate alone is off, and the skill says so in its reply. The
 Stop hook stays quiet while any key the skill stops without is missing or
 invalid (`vault.root`, which `JOURNAL_VAULT` can stand in for,
-`journal.protectedSection` while the daily note is on, and
+`journal.protectedSection` while the daily note is on and the log is off, and
 `journal.languageRule`), and says so once per session in one line on stderr
 that names the file.
 
