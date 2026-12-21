@@ -1,6 +1,6 @@
 # journal
 
-Writes what was worth remembering in a session into a note in an [Obsidian](https://obsidian.md) vault. A skill for [Claude Code](https://claude.com/claude-code).
+Writes what was worth remembering in a session into a note in an [Obsidian](https://obsidian.md) vault, or, when you prefer, one line per change into a log there. A skill for [Claude Code](https://claude.com/claude-code).
 
 ## Why
 
@@ -51,6 +51,8 @@ Day: [[Monday, 14. Dec 2026 (W51)]]
 - **Checks the prose first.** The entry goes through the `prose` skill's
   checker before it is written.
 - **Refuses a headless run.** Only an interactive main session writes a note.
+- **Keeps a log instead**, when `journal.log` names a folder; see
+  [below](#a-log-instead-of-session-notes).
 - **Never touches the protected section** of the daily note, the one heading
   that is the user's alone.
 
@@ -75,6 +77,10 @@ description: "Log of alpha on 2026-12-14."
 reminds of the log line instead of the session note. It counts a run of that
 script, an edit under the log folder and a shell append (`>>`) to a file
 there as the line. `session_note.py write` refuses while the log is on.
+Reports, decisions and lessons go into the vault's own notes, as
+`skills/journal/references/log.md` tells the
+session. The writer refuses a note that has a conflicted copy of a sync tool
+beside it.
 
 ## Install
 

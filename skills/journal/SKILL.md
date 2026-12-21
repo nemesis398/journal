@@ -4,12 +4,13 @@ description: >-
   Write the session's noteworthy work into its session note in the notes
   vault: a decision whose reasoning will matter later, a non-obvious finding,
   or a finished artifact, under five fixed sections and in the right language.
+  In a vault that keeps a log instead, add one line per change to the day's log.
   Use this whenever a piece of work finishes and before a session ends, in
   every project and from every directory, when a Stop hook asks for it, or
   when the user says journal it, write it up, put that in the daily note, or
   document this. Only an interactive main session writes one. Prefer this
   over leaving the work only in the transcript, because a transcript is not
-  searchable a month later and the session note is.
+  searchable a month later and a note in the vault is.
 allowed-tools: Bash(python3 -B "${CLAUDE_SKILL_DIR}/scripts/skill_values.py" render)
 ---
 
@@ -24,6 +25,12 @@ value to set in which file, and so does a line that says **invalid**. A line
 that says a step is off holds for that step alone. The line
 `journal.dailyNote`: off holds for every step about the daily note: skip each
 one.
+
+**Session notes or a log.** The line `journal.log` in Values says which one
+the vault keeps. When it names a folder, read
+`${CLAUDE_SKILL_DIR}/references/log.md` now and follow it: it takes the place
+of everything below about session notes, and names the parts that still hold.
+When it says off, go on here.
 
 A session note records what one session did that is worth finding again.
 Months later the user finds it by search or through the day: the note links
