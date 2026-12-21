@@ -23,6 +23,7 @@ from adapter_common import (  # noqa: E402
     _tail_records,
     _under,
     command_journals,
+    commands_of,
     commit_pattern,
     disabled,
     log,
@@ -104,7 +105,7 @@ def turns(transcript_path: str, commit: str | None = None,
                     out[-1]["journalled"] = True
             elif name == "Bash":
                 command = str(args.get("command", ""))
-                if "git commit" in command or (committed and committed.search(command)):
+                if "git commit" in command or (committed and committed.search(commands_of(command))):
                     out[-1]["modified"] = True
                 if command_journals(command, sessions, log_mode, record.get("cwd") or cwd):
                     out[-1]["journalled"] = True

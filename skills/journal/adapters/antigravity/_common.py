@@ -19,6 +19,7 @@ from adapter_common import (  # noqa: E402
     _tail_records,
     _under,
     command_journals,
+    commands_of,
     commit_pattern,
     disabled,
     log,
@@ -89,7 +90,7 @@ def turns(transcript_path: str, commit: str | None = None,
             elif name == "run_command":
                 command = args.get("CommandLine")
                 command = command if isinstance(command, str) else ""
-                if "git commit" in command or (committed and committed.search(command)):
+                if "git commit" in command or (committed and committed.search(commands_of(command))):
                     out[-1]["modified"] = True
                 start = args.get("Cwd")
                 if command_journals(command, sessions, log_mode,

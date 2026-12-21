@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -40,12 +41,34 @@ COUNTS = {
     "relative": "echo x >> 'Log/Log 2026-10-17 – alpha.md'",
     "after a comment": f"# the day's line\necho x >> '{NOTE}'",
     "continued": f"echo x \\\n  >> '{NOTE}'",
+    "writer continued": f"python3 -B {WRITER} \\\n  add --line x",
+    "writer after a heredoc": f"cat > /tmp/a <<EOF\nit's\nEOF\npython3 -B {WRITER} add --line x",
+    "writer after blank lines": f"\n\n  python3 -B {WRITER} add --line x",
+    "writer in a substitution": f'out="$(python3 -B {WRITER} add --line x)"',
+    "writer behind a nested quote": f'out="$(cd "$d" && python3 -B {WRITER} add --line x)"',
+    "writer in backticks": f'out="`cd "$d"; python3 -B {WRITER} add --line x`"',
+    "writer behind a quoted sign": f'A="a;b" python3 -B {WRITER} add --line x',
+    "heredoc with a continued line": f"cat <<'EOF' \\\n  >> '{NOTE}'\n- 10:00 the day's line\nEOF",
+    "writer behind a continued heredoc": f"cat <<EOF \\\n && python3 -B {WRITER} add --line x\nit's\nEOF",
+    "writer after a quoted opener": f"grep '<<EOF' x\npython3 -B {WRITER} add --line \"$(cat <<EOF\nx\nEOF\n)\"",
+    "writer after an opener in a comment": f"# fill <<EOF\npython3 -B {WRITER} add --line x\nEOF",
+    "writer after a shift": f"n=$((1<<x))\npython3 -B {WRITER} add --line x\nx",
+    "writer behind an open quote": f"echo it's\npython3 -B {WRITER} add --line x",
+    "the line from a heredoc": f"python3 -B {WRITER} add --line \"$(cat <<'EOF'\nthe day's line\nEOF\n)\"",
 }
 # One that does not.
 MISSES = {
     "help": f"python3 -B {WRITER} --help",
     "grep for the writer": 'grep -n "log_note.py add" SKILL.md',
     "the other writer": "python3 -B ~/s/session_note.py write --title T",
+    "writer in a heredoc": f"cat > /tmp/a <<'EOF'\npython3 -B {WRITER} add --line x\nEOF",
+    "writer in the second heredoc": f"cat <<A - <<B\nA\npython3 -B {WRITER} add --line x\nB",
+    "writer in a message": "git commit -m 'docs: say how\n\npython3 -B ~/s/log_note.py add --line x'",
+    "writer in an escaped heredoc": f"cat <<\\EOF\npython3 -B {WRITER} add --line x\nEOF",
+    "writer in a heredoc with tabs": f"cat <<-EOF\n\tpython3 -B {WRITER} add --line x\n\tEOF",
+    "writer for another shell": "bash -c 'cd /x && python3 -B ~/s/log_note.py add --line x'",
+    "writer in a text after an escape": "echo \\; 'say\npython3 -B ~/s/log_note.py add --line x'",
+    "writer in a comment": f"ls # or; python3 -B {WRITER} add --line x",
     "read": f'cat "{NOTE}"',
     "grep for the sign": f"grep '>>' \"{NOTE}\"",
     "quoted command": f"echo 'run: echo x >> {VAULT.replace(' ', '')}/Log/a.md'",
@@ -103,6 +126,18 @@ class Cases:
         for name, command in MISSES.items():
             with self.subTest(name):
                 self.assertIsNotNone(self.after(self.shell(command, cwd=VAULT)))
+
+    def test_a_long_command_is_read_in_no_time(self):
+        # Each of these took time by the square of its length.
+        for name, command in {"blank lines": "\n" * 60_000,
+                              "shifts": "cout << a << b;\n" * 12_000,
+                              "assignments": "A=1\n" * 40_000,
+                              "ends": "x=1;y=2;" * 20_000,
+                              "openers": "cat <<A <<B\nA\n" * 12_000}.items():
+            with self.subTest(name):
+                start = time.monotonic()
+                self.assertIsNotNone(self.after(self.shell(command, cwd=VAULT)))
+                self.assertLess(time.monotonic() - start, 5)
 
     def test_an_edit_counts_under_the_log_folder_alone(self):
         self.assertIsNone(self.after(self.edit(NOTE)))
