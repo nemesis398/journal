@@ -89,7 +89,7 @@ def _compose(line: str, day: date | None) -> tuple[Path, str, str]:
     now = datetime.now()
     day = day or now.date()
     name = host()
-    target = dn.vault_root() / sn.log_folder() / f"Log {day.isoformat()} – {name}.md"
+    target = sn.log_dir() / f"Log {day.isoformat()} – {name}.md"
     _refuse_conflict(target)
     entry = f"- {now:%H:%M} {line}"
     if target.exists():

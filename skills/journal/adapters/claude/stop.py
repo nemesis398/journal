@@ -56,7 +56,7 @@ def handle(payload: dict) -> dict | None:
 
     # The skill it points at stops without any of its Stop keys, the
     # protected section only while the daily note is on, and on a refused
-    # `vault.area` or `journal.dailyNote`, so a reminder would only send the
+    # `vault.area`, `journal.log` or `journal.dailyNote`, so a reminder would only send the
     # session into that stop. JOURNAL_VAULT stands in for `vault.root`, as
     # it does in daily_note.vault_root(). One
     # line says why, on stderr, which Claude Code keeps out of the session,
@@ -76,11 +76,13 @@ def handle(payload: dict) -> dict | None:
     if stamp.get("fired"):
         return None
 
-    # Past the gate, so `vault.root` (or JOURNAL_VAULT) and `vault.area` are
-    # known good, and the folder is where the writer puts the notes.
-    folder = session_note.sessions_dir().resolve()
+    # Past the gate, so `vault.root` (or JOURNAL_VAULT), `vault.area` and
+    # `journal.log` are known good, and the folder is where the writer puts
+    # the log while `journal.log` is set, else the session notes.
+    log = session_note.log_dir()
+    folder = (log or session_note.sessions_dir()).resolve()
     seen = _common.turns(transcript, commit=sv.get("vault.commit"),
-                         sessions=folder)
+                         sessions=folder, log_mode=log is not None, cwd=cwd)
     if any(turn["journalled"] for turn in seen):
         js.record_standdown(cwd, "stop", "already_journalled")
         return None
@@ -94,7 +96,7 @@ def handle(payload: dict) -> dict | None:
 
     stamp["fired"] = True
     js.write_stamp(cwd, session, stamp)
-    return _common.emit("Stop", NUDGE)
+    return _common.emit("Stop", _common.LOG_NUDGE if log else NUDGE)
 
 
 if __name__ == "__main__":

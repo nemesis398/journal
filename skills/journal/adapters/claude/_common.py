@@ -19,9 +19,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import journal_state as js  # noqa: E402
 from adapter_common import (  # noqa: E402
-    SESSION_NOTE_WRITE,
+    LOG_NUDGE,  # noqa: F401
     _tail_records,
     _under,
+    command_journals,
     commit_pattern,
     disabled,
     log,
@@ -67,7 +68,8 @@ def _tool_uses(record: dict):
 
 
 def turns(transcript_path: str, commit: str | None = None,
-          sessions: Path | None = None) -> list[dict]:
+          sessions: Path | None = None, log_mode: bool = False,
+          cwd: str | None = None) -> list[dict]:
     """One dict per user turn: {"modified": bool, "journalled": bool}.
 
     A turn is the stretch between two real user messages, so a tool result
@@ -75,7 +77,9 @@ def turns(transcript_path: str, commit: str | None = None,
     nothing" is measured against. `commit` is the vault's commit command
     (`vault.commit`), when one is set. `sessions` is the resolved folder of
     the session notes; an edit under it counts as journalled, and without it
-    only a run of the writer does.
+    only a run of the writer does. With `log_mode` it is the folder of the
+    log, and the log's writer or a shell append to a file there counts.
+    `cwd` is where a command starts when its record does not say.
     """
     committed = commit_pattern(commit)
     out: list[dict] = []
@@ -102,7 +106,7 @@ def turns(transcript_path: str, commit: str | None = None,
                 command = str(args.get("command", ""))
                 if "git commit" in command or (committed and committed.search(command)):
                     out[-1]["modified"] = True
-                if SESSION_NOTE_WRITE.search(command):
+                if command_journals(command, sessions, log_mode, record.get("cwd") or cwd):
                     out[-1]["journalled"] = True
     return out
 

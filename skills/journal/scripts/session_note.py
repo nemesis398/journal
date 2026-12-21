@@ -200,6 +200,12 @@ def sessions_dir() -> Path:
     return dn.vault_root() / area() / "sessions"
 
 
+def log_dir() -> Path | None:
+    """The folder of the log, or None while the skill writes session notes."""
+    folder = log_folder()
+    return None if folder is None else dn.vault_root() / folder
+
+
 def note_path(d: date, title: str) -> Path:
     return sessions_dir() / f"{d:%Y-%m-%d} {safe_title(title)}.md"
 
