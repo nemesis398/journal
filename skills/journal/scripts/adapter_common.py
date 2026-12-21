@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from bisect import bisect_left
 from pathlib import Path
 
 import journal_state as js
@@ -32,9 +33,9 @@ TAIL_BYTES = 262_144
 # `env` and `timeout N`, in any order and number.
 def _writer_run(script: str, verb: str) -> re.Pattern:
     return re.compile(
-        r"(?:^|[;&|(\n])\s*(?:(?:\w+=\S*|env|timeout\s+\d\S*)\s+)*"
-        r"(?:\S*python3?(?:\s+-\S+)*\s+)?"
-        rf"(?:\"[^\"\n]*|'[^'\n]*|\S*){script}\.py[\"']?\s+{verb}\b")
+        r"(?:^|[;&|(\n])[^\S\n]*(?:(?:\w+=[^\s;&|]*|env|timeout[^\S\n]+\d\S*)[^\S\n]+)*"
+        r"(?:[^\s;&|]*python3?(?:\s+-\S+)*\s+)?"
+        rf"(?:\"[^\"\n]*|'[^'\n]*|[^\s;&|]*){script}\.py[\"']?\s+{verb}\b")
 
 
 SESSION_NOTE_WRITE = _writer_run("session_note", "write")
@@ -52,13 +53,115 @@ _TOKEN = re.compile(r"""(?P<comment>(?<![^\s;&|()])\#[^\n]*)
     | (?P<word>(?:"(?:\\.|[^"\\])*" | '[^']*' | \\. | [^\s;&|()<>"'\\])+)
     | (?P<append>>>)
     | (?P<end>[;&|()\n])""", re.S | re.X)
-_HEREDOC = re.compile(r"""(?<!<)(<<-?[ \t]*(["']?)([\w-]+)\2[^\n]*\n)
-    (?:.*?\n)??[ \t]*\3(?=\n|$)""", re.S | re.X)
 _PIECE = re.compile(r""""((?:\\.|[^"\\])*)"|'([^']*)'|\\(.)|([^"'\\]+)""", re.S)
 _VARIABLE = re.compile(r"\$(?:(\w+)|\{(\w+)\})")
 _ASSIGNMENT = re.compile(r"([A-Za-z_]\w*)=(.*)", re.S)
 # Words after which a command still starts.
 _LEADS = {"export", "then", "do", "else", "{", "!"}
+
+# The text in a command that the patterns above must not read. The handoff
+# plugin's advisor holds the same, because a plugin installs alone.
+_IN_CODE = re.compile(r"""\\.|'[^']*'|"|\$\(\(|[()`\n]|\#|<<<|<<""", re.S)
+_IN_QUOTE = re.compile(r"""\\.|"|\$\(\(|\$\(|`|[;&|(\n]""", re.S)
+_HEREDOC_END = re.compile(r"""(-?)[ \t]*(?:\\?([\w.+-]+)|'([^'\n]+)'|"([^"\n]+)")""")
+_PAREN = re.compile(r"[()]")
+_NOT_NEWLINE = re.compile(r"[^\n]")
+
+
+def _quiet(text: str) -> str:
+    """`text` in quotes, without the signs after which a command starts."""
+    return re.sub(r"[;&|(]", "_", text).replace("\n", " ")
+
+
+def _heredoc_lines(command: str) -> dict[tuple[bool, str], list[tuple[int, int]]]:
+    """Where each line stands, by whether tabs lead it and what follows them."""
+    lines: dict[tuple[bool, str], list[tuple[int, int]]] = {}
+    at = 0
+    for line in command.split("\n"):
+        bare = line.lstrip("\t")
+        lines.setdefault((bare != line, bare), []).append((at, at + len(line)))
+        at += len(line) + 1
+    return lines
+
+
+def _read_shell(command: str, quotes: bool) -> str:
+    """`command` with blanks for the text of each heredoc and, with `quotes`,
+    without what only looks like a command in quotes and comments.
+
+    Follows quotes, substitutions and continued lines as the shell does, and
+    each character keeps its place. A heredoc without its end stays, and so do
+    quotes that do not close.
+    """
+    out = list(command)
+    lines = None
+    stack = ["("]  # what is open: a "(" or a "`" holds code, a '"' text
+    heredocs: list[tuple[str, bool]] = []  # opened on this line
+    at = 0
+    while found := (_IN_QUOTE if stack[-1] == '"' else _IN_CODE).search(command, at):
+        start, at = found.span()
+        sign = found[0]
+        if sign == "$((":
+            depth = 2
+            while depth and (paren := _PAREN.search(command, at)):
+                depth += 1 if paren[0] == "(" else -1
+                at = paren.end()
+        elif sign == "`":
+            if stack[-1] == "`":
+                stack.pop()
+            else:
+                stack.append("`")
+        elif stack[-1] == '"':
+            if sign == '"':
+                stack.pop()
+            elif sign == "$(":
+                stack.append("(")
+            elif quotes:
+                out[start:at] = _quiet(sign)
+        elif sign == '"' or sign == "(":
+            stack.append(sign)
+        elif sign == ")":
+            if len(stack) > 1 and stack[-1] == "(":
+                stack.pop()
+        elif sign[0] == "'" or sign[0] == "\\":
+            if quotes:
+                out[start:at] = "  " if sign == "\\\n" else _quiet(sign)
+        elif sign == "#":
+            if start == 0 or command[start - 1] in " \t\n;&|()":
+                end = command.find("\n", start)
+                at = len(command) if end < 0 else end
+                if quotes:
+                    out[start:at] = " " * (at - start)
+        elif sign == "<<":
+            if end := _HEREDOC_END.match(command, at):
+                heredocs.append((end[2] or end[3] or end[4], bool(end[1])))
+                at = end.end()
+        elif sign == "\n" and heredocs:
+            if lines is None:
+                lines = _heredoc_lines(command)
+            text = at
+            for word, tabs in heredocs:
+                ends = [places[i] for key in ((False, word), (True, word))[:1 + tabs]
+                        if (places := lines.get(key))
+                        and (i := bisect_left(places, (text, 0))) < len(places)]
+                if ends:
+                    at = min(ends)[1]
+                    out[text:at] = _NOT_NEWLINE.sub(" ", command[text:at])
+                    text = at + 1
+            heredocs = []
+    if quotes and ('"' in stack or "`" in stack):
+        return _read_shell(command, False)
+    return "".join(out)
+
+
+def without_heredocs(command: str) -> str:
+    """`command` with blanks for the text and the end of each heredoc."""
+    return _read_shell(command, False)
+
+
+def commands_of(command: str) -> str:
+    """`command` without the text that only looks like a command: in a
+    heredoc, in a comment, in quotes. What a quoted substitution runs stays."""
+    return _read_shell(command, True)
 
 
 def disabled() -> bool:
@@ -137,7 +240,7 @@ def appended_files(command: str, cwd: str | None) -> list[str]:
     Follows `cd`, and variables set in the command itself. Not a shell: a
     target that only running the command would tell comes back as written.
     """
-    command = _HEREDOC.sub(r"\1", command.replace("\\\n", ""))
+    command = without_heredocs(command).replace("\\\n", "")
     names = dict(os.environ)
     here = cwd or ""
     found = []
@@ -170,8 +273,8 @@ def command_journals(command: str, folder: Path | None, log: bool,
     """Whether a shell command writes the session note or, with `log`, a log
     line: log_note.py add, or an append to a file under `folder`."""
     if not log:
-        return bool(SESSION_NOTE_WRITE.search(command))
-    return bool(LOG_NOTE_ADD.search(command)) or any(
+        return bool(SESSION_NOTE_WRITE.search(commands_of(command)))
+    return bool(LOG_NOTE_ADD.search(commands_of(command))) or any(
         os.path.isabs(path) and _under(path, folder)
         for path in appended_files(command, cwd))
 
@@ -182,8 +285,8 @@ def commit_pattern(command: str | None) -> re.Pattern | None:
     `command` is `vault.commit`, run as `COMMAND MESSAGE PATH...`; it changes
     files as `git commit` does. Matched where a command starts and followed
     by a blank, so a session that greps for it or runs a longer name does
-    not count.
+    not count. Search it in commands_of().
     """
     if not command or not command.strip():
         return None
-    return re.compile(r"(?:^|[;&|(\n])\s*" + re.escape(command.strip()) + r"\s")
+    return re.compile(r"(?:^|[;&|(\n])[^\S\n]*" + re.escape(command.strip()) + r"\s")

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.1
+
+- The Stop hooks no longer take a mention of the writer for a run of it. They
+  follow quotes, substitutions, comments and heredocs as the shell does, so a
+  line in a heredoc or in a commit message does not count, and a run with a
+  continued line now does.
+- What another shell runs does not count either: `bash -c '...'`,
+  `xargs sh -c '...'`, or a script that is written to a file first.
+- The hooks read a long command in no time. One with 20 KB of blank lines
+  took 15 seconds.
+
 ## 0.6.0
 
 - A log instead of session notes: `journal.log` names a folder in the vault,
