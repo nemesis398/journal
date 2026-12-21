@@ -15,9 +15,10 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts"))
 import journal_state as js  # noqa: E402
 from adapter_common import (  # noqa: E402
-    SESSION_NOTE_WRITE,
+    LOG_NUDGE,  # noqa: F401
     _tail_records,
     _under,
+    command_journals,
     commit_pattern,
     disabled,
     log,
@@ -52,7 +53,8 @@ def _path(args: dict) -> str | None:
 
 
 def turns(transcript_path: str, commit: str | None = None,
-          sessions: Path | None = None) -> list[dict]:
+          sessions: Path | None = None, log_mode: bool = False,
+          cwd: str | None = None) -> list[dict]:
     """One dict per user turn: {"modified": bool, "journalled": bool}.
 
     A turn opens at the user's own USER_INPUT step, whose source is
@@ -61,7 +63,9 @@ def turns(transcript_path: str, commit: str | None = None,
     object; GENERIC steps are tool results and do not open a turn. The rules
     for what edits a file, commits or writes the session note are the
     journal's own; only the transcript shape and Antigravity's tool and
-    argument names are this adapter's.
+    argument names are this adapter's. With `log_mode`, `sessions` is the
+    folder of the log, and the log's writer or a shell append to a file there
+    counts. `cwd` is where a command starts when its `Cwd` does not say.
     """
     committed = commit_pattern(commit)
     out: list[dict] = []
@@ -87,7 +91,9 @@ def turns(transcript_path: str, commit: str | None = None,
                 command = command if isinstance(command, str) else ""
                 if "git commit" in command or (committed and committed.search(command)):
                     out[-1]["modified"] = True
-                if SESSION_NOTE_WRITE.search(command):
+                start = args.get("Cwd")
+                if command_journals(command, sessions, log_mode,
+                                    start if isinstance(start, str) and start else cwd):
                     out[-1]["journalled"] = True
     return out
 

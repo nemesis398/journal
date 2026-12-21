@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0
+
+- A log instead of session notes: `journal.log` names a folder in the vault,
+  and the skill adds one line per change to a note per day and machine there.
+  Without the key it writes session notes as before, and the Values block has
+  one new line that says which of the two holds.
+- `log_note.py add --line TEXT` writes the line, under the lock the other
+  writers hold. It refuses a line over 500 characters or with a control
+  character, a note with a conflicted copy beside it, and a headless run. A
+  note that is there is appended to and never replaced.
+- While the log is on, `session_note.py write` refuses, the daily note and
+  `journal.protectedSection` are not needed, and both Stop hooks remind of the
+  log line. They count the writer, an edit under the log folder and a shell
+  append (`>>`) to a file there.
+- `references/log.md` tells the session what earns a line and where reports,
+  decisions and lessons go.
+
 ## 0.5.0
 
 - Antigravity support: a native manifest (`.antigravity-plugin/plugin.json`)

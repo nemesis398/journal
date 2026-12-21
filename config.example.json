@@ -2,6 +2,7 @@
   "user": { "name": "Alice" },
   "vault": { "root": "/home/alice/Notes", "area": "AI", "commit": "notes-commit" },
   "journal": {
+    "log": "",
     "dailyNote": true,
     "protectedSection": "## Logbook",
     "languageRule": "English for tooling, the user's own language for prose.",

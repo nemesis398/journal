@@ -12,7 +12,7 @@
     {
       "name": "journal",
       "source": "./",
-      "description": "Session notes in an Obsidian vault, with a Stop hook that reminds once."
+      "description": "Session notes or a log of changes in an Obsidian vault, with a Stop hook that reminds once."
     }
   ]
 }
