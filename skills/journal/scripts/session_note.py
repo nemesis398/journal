@@ -11,6 +11,9 @@ appends each section's text under its heading. `sessions.json` in the
 journal's state root maps each session id to its note, so a session resumed
 on another day extends the note it started instead of opening a second one.
 
+With `journal.log` set, session notes are off: `write` refuses with exit 2,
+and log_note.py adds a line to the log instead.
+
 Exit 0 on a write, 2 on input it refuses, 3 outside an attended session. Only
 an interactive main session writes a session note. Claude's
 CLAUDE_CODE_SESSION_ATTENDED=1 marks one, and a headless `claude -p` run has
@@ -62,6 +65,15 @@ def default_session() -> str:
     """The session id from Claude's variable, else Antigravity's."""
     return (os.environ.get("CLAUDE_CODE_SESSION_ID")
             or os.environ.get("ANTIGRAVITY_CONVERSATION_ID", ""))
+
+
+def check_session(session: str) -> None:
+    """Raise ValueError when `session` is not a session id."""
+    if not session:
+        raise ValueError("no session id: run where CLAUDE_CODE_SESSION_ID "
+                         "or ANTIGRAVITY_CONVERSATION_ID is set")
+    if not _SESSION.fullmatch(session):
+        raise ValueError(f"{session!r} is not a session id")
 
 
 def is_attended() -> bool:
@@ -428,11 +440,13 @@ def _compose(sessions: dict, session: str, title: str, domains: list[str],
 def _write(session: str, title: str, domains: list[str], description: str,
            body: str, d: date, dry_run: bool = False,
            projects: list[str] | None = None) -> tuple[Path, str, str]:
+    if log_folder() is not None:
+        raise ValueError(f"`{LOG_KEY}` is set in `{sv.path()}`, so session notes are off: "
+                         "add a log line with log_note.py add")
     if not session:
         raise ValueError("no session id: pass --session, or run where CLAUDE_CODE_SESSION_ID "
                          "or ANTIGRAVITY_CONVERSATION_ID is set")
-    if not _SESSION.fullmatch(session):
-        raise ValueError(f"{session!r} is not a session id")
+    check_session(session)
     if not safe_title(title):
         raise ValueError("the title is empty once the characters a filename cannot hold are gone")
     if not description.strip():
