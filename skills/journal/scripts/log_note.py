@@ -17,6 +17,7 @@ Stdlib only.
 from __future__ import annotations
 
 import fcntl
+import os
 import re
 import socket
 import sys
@@ -69,43 +70,55 @@ def _refuse_conflict(target: Path) -> None:
                              "Merge it into the note and remove it first")
 
 
-def _appended(text: str, entry: str) -> str:
-    """`text` with `entry` as its last line. Only blank lines at the end go;
-    a blank line comes before the entry unless it continues a list."""
+def _joined(text: str, entry: str) -> str:
+    """What has to follow `text` so that `entry` is its last line: a blank
+    line comes in between unless there is one or the entry continues a list."""
     lines = text.splitlines(keepends=True)
     nl = dn._newline_of(lines)
-    while lines and not lines[-1].strip():
-        lines.pop()
-    if lines:
-        if not lines[-1].endswith(("\n", "\r")):
-            lines[-1] += nl
-        if not lines[-1].startswith(("- ", "  ", "\t")):
-            lines.append(nl)
-    return "".join(lines) + entry + nl
+    gap = "" if lines[-1].endswith(("\n", "\r")) else nl
+    if lines[-1].strip() and not lines[-1].startswith(("- ", "  ", "\t")):
+        gap += nl
+    return gap + entry + nl
 
 
-def _compose(line: str, day: date | None) -> tuple[Path, str, str]:
-    """The target, "created" or "appended", and the note's new text."""
+def _compose(line: str, day: date | None) -> tuple[Path, str, str, str]:
+    """The target, "created" or "appended", the text that is there, and the
+    text to put after it."""
+    if not dn.vault_root().is_dir():
+        raise ValueError(f"`{dn.VAULT_KEY}` in `{sv.path()}` names no directory: {dn.vault_root()}")
     now = datetime.now()
     day = day or now.date()
     name = host()
     target = sn.log_dir() / f"Log {day.isoformat()} – {name}.md"
     _refuse_conflict(target)
     entry = f"- {now:%H:%M} {line}"
-    if target.exists():
-        return target, "appended", _appended(
-            target.read_text(encoding="utf-8", newline=""), entry)
+    old = target.read_text(encoding="utf-8", newline="") if target.exists() else ""
+    if old:
+        return target, "appended", old, _joined(old, entry)
     description = sn._quoted(f"Log of {name} on {day.isoformat()}.")
-    return target, "created", (f"---\ntype: log\ncreated: {day.isoformat()}\n"
-                               f"description: {description}\n---\n\n{entry}\n")
+    return target, "created", "", (f"---\ntype: log\ncreated: {day.isoformat()}\n"
+                                   f"description: {description}\n---\n\n{entry}\n")
+
+
+def _append(target: Path, text: str) -> None:
+    """Add `text` to the end of `target` in one write. The note is never
+    replaced: a line that an editor or a shell appended since it was read
+    would go with the old file."""
+    data = text.encode("utf-8")
+    fd = os.open(target, os.O_WRONLY | os.O_APPEND)
+    try:
+        if os.write(fd, data) != len(data):
+            raise OSError(f"only a part of the line was written to {target}")
+    finally:
+        os.close(fd)
 
 
 def add(session: str, line: str, day: date | None = None,
         dry_run: bool = False) -> tuple[Path, str, str]:
     """Add `line` to the log of `day`, today by default.
 
-    Holds the journal's lock, the one the other writers hold, across the
-    read-modify-write, so two sessions adding at once lose no line. Raises
+    Holds the journal's lock, the one the other writers hold, so of two
+    sessions that start the day's note at once the second adds to it. Raises
     ValueError or LookupError on input it will not write.
     """
     if sn.log_folder() is None:
@@ -114,14 +127,18 @@ def add(session: str, line: str, day: date | None = None,
     sn.check_session(session)
     line = checked_line(line)
     if dry_run:
-        return _compose(line, day)
+        target, what, old, new = _compose(line, day)
+        return target, what, old + new
     with dn.lock_path().open("w") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         try:
-            target, what, text = _compose(line, day)
-            target.parent.mkdir(parents=True, exist_ok=True)
-            dn.atomic_write(target, text)
-            return target, what, text
+            target, what, old, new = _compose(line, day)
+            if target.exists():
+                _append(target, new)
+            else:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                dn.atomic_write(target, new)
+            return target, what, old + new
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
 

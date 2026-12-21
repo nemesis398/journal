@@ -110,10 +110,25 @@ class Add(LogCase):
                 self.assertRegex(self.text(),
                                  rf"\A{re.escape(old + joined)}- \d\d:\d\d b{nl}\Z")
 
-    def test_blank_lines_at_the_end_do_not_split_the_list(self):
-        self.existing("---\ntype: log\n---\n\n- 09:00 a\n\n\n")
-        self.add("b")
-        self.assertRegex(self.text(), r"- 09:00 a\n- \d\d:\d\d b\n\Z")
+    def test_a_note_that_is_there_is_appended_to_and_never_replaced(self):
+        # A line that another program appends in the meantime would be lost in
+        # a replaced note, and a note that is a symlink would turn into a file.
+        old = "---\ntype: log\n---\n\n- 09:00 a\n\n"
+        real = self.tmp / "real.md"
+        real.write_text(old, encoding="utf-8")
+        self.note.parent.mkdir(parents=True)
+        self.note.symlink_to(real)
+        inode = real.stat().st_ino
+        self.assertEqual(self.add("b").returncode, 0)
+        self.assertTrue(self.note.is_symlink())
+        self.assertEqual(real.stat().st_ino, inode)
+        self.assertRegex(self.text(), rf"\A{re.escape(old)}- \d\d:\d\d b\n\Z")
+
+    def test_an_empty_note_gets_the_frontmatter(self):
+        self.existing("")
+        self.assertEqual(self.add().returncode, 0)
+        self.assertEqual(parse_frontmatter(self.text())[0]["type"], "log")
+        self.assertIn(LINE, self.text())
 
     def test_the_date_defaults_to_today(self):
         before = date.today()
@@ -155,6 +170,13 @@ class Refuses(LogCase):
     def test_a_bad_date(self):
         self.assertRefused(self.run_script("log_note.py", "add", "--line", LINE,
                                            "--date", "17.10.2026"))
+
+    def test_a_vault_that_is_not_there(self):
+        self.vault.rmdir()
+        for extra in ((), ("--dry-run",)):
+            with self.subTest(extra=extra):
+                self.assertRefused(self.add(LINE, *extra), 2, "vault.root", str(self.vault))
+                self.assertFalse(self.vault.exists())
 
     def test_a_note_with_a_conflicted_copy_beside_it(self):
         stem = self.note.stem

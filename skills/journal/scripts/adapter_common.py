@@ -44,7 +44,7 @@ LOG_NOTE_ADD = _writer_run("log_note", "add")
 LOG_NUDGE = ("This session changed files and has not added a log line. "
              "If any of it is a change worth finding again, add the log line now "
              "with the journal skill, one line per change. If none of it is, "
-             "say so in one line and carry on.")
+             "or the line is there already, say so in one line and carry on.")
 
 # Just enough shell to find what `>>` appends to: a comment, a word with its
 # quotes, the append itself, and the signs that end a command.

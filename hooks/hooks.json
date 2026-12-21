@@ -1,5 +1,5 @@
 {
-  "description": "The journal's Stop reminder: once per session, when files changed and no session note was written.",
+  "description": "The journal's Stop reminder: once per session, when files changed and neither a session note nor a log line was written.",
   "hooks": {
     "Stop": [
       {

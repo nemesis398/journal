@@ -8,7 +8,8 @@
   one new line that says which of the two holds.
 - `log_note.py add --line TEXT` writes the line, under the lock the other
   writers hold. It refuses a line over 500 characters or with a control
-  character, a note with a conflicted copy beside it, and a headless run.
+  character, a note with a conflicted copy beside it, and a headless run. A
+  note that is there is appended to and never replaced.
 - While the log is on, `session_note.py write` refuses, the daily note and
   `journal.protectedSection` are not needed, and both Stop hooks remind of the
   log line. They count the writer, an edit under the log folder and a shell
