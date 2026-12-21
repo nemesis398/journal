@@ -21,6 +21,7 @@ import os
 import re
 import socket
 import sys
+import tempfile
 import unicodedata
 from datetime import date, datetime
 from pathlib import Path
@@ -92,12 +93,14 @@ def _compose(line: str, day: date | None) -> tuple[Path, str, str, str]:
     target = sn.log_dir() / f"Log {day.isoformat()} – {name}.md"
     _refuse_conflict(target)
     entry = f"- {now:%H:%M} {line}"
-    old = target.read_text(encoding="utf-8", newline="") if target.exists() else ""
-    if old:
+    there = target.exists()
+    old = target.read_text(encoding="utf-8", newline="") if there else ""
+    if old.strip():
         return target, "appended", old, _joined(old, entry)
     description = sn._quoted(f"Log of {name} on {day.isoformat()}.")
-    return target, "created", "", (f"---\ntype: log\ncreated: {day.isoformat()}\n"
-                                   f"description: {description}\n---\n\n{entry}\n")
+    return target, "appended" if there else "created", old, (
+        f"---\ntype: log\ncreated: {day.isoformat()}\n"
+        f"description: {description}\n---\n\n{entry}\n")
 
 
 def _append(target: Path, text: str) -> None:
@@ -111,6 +114,22 @@ def _append(target: Path, text: str) -> None:
             raise OSError(f"only a part of the line was written to {target}")
     finally:
         os.close(fd)
+
+
+def _create(target: Path, text: str) -> None:
+    """Start `target` with `text`, whole or not at all. Raises FileExistsError
+    when another program started the note in the meantime."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    # Written beside the note and then linked to its name, because a link
+    # never replaces a file. `.part` for the reason atomic_write names.
+    fd, name = tempfile.mkstemp(dir=target.parent, prefix=target.name + ".", suffix=".part")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as handle:
+            handle.write(text)
+        os.chmod(name, 0o644)
+        os.link(name, target)
+    finally:
+        os.unlink(name)
 
 
 def add(session: str, line: str, day: date | None = None,
@@ -133,11 +152,13 @@ def add(session: str, line: str, day: date | None = None,
         fcntl.flock(handle, fcntl.LOCK_EX)
         try:
             target, what, old, new = _compose(line, day)
-            if target.exists():
-                _append(target, new)
-            else:
-                target.parent.mkdir(parents=True, exist_ok=True)
-                dn.atomic_write(target, new)
+            if what == "created":
+                try:
+                    _create(target, new)
+                    return target, what, new
+                except FileExistsError:
+                    target, what, old, new = _compose(line, day)
+            _append(target, new)
             return target, what, old + new
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)

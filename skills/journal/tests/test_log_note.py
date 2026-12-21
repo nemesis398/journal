@@ -11,11 +11,13 @@ import tempfile
 import unittest
 from datetime import date
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SCRIPTS = HERE.parent / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 sys.path.insert(0, str(HERE))
+import log_note  # noqa: E402
 from frontmatter import parse_frontmatter  # noqa: E402
 from subprocess_env import subprocess_env  # noqa: E402
 
@@ -125,10 +127,26 @@ class Add(LogCase):
         self.assertRegex(self.text(), rf"\A{re.escape(old)}- \d\d:\d\d b\n\Z")
 
     def test_an_empty_note_gets_the_frontmatter(self):
-        self.existing("")
-        self.assertEqual(self.add().returncode, 0)
-        self.assertEqual(parse_frontmatter(self.text())[0]["type"], "log")
-        self.assertIn(LINE, self.text())
+        for old in ("", "\n"):
+            with self.subTest(old=old):
+                self.existing(old)
+                self.assertEqual(self.add().returncode, 0)
+                self.assertRegex(self.text(), r"\A\n?---\ntype: log\n")
+                self.assertIn(LINE, self.text())
+
+    def test_a_note_that_another_program_starts_in_the_meantime_keeps_its_line(self):
+        create = log_note._create
+
+        def late(target, text):
+            self.existing("- 09:00 a\n")
+            create(target, text)
+
+        with mock.patch.dict(os.environ, self.env(), clear=True), \
+                mock.patch.object(log_note, "_create", late):
+            _, what, _ = log_note.add("session-1", "b", date.fromisoformat(DAY))
+        self.assertEqual(what, "appended")
+        self.assertRegex(self.text(), r"\A- 09:00 a\n- \d\d:\d\d b\n\Z")
+        self.assertEqual(list(self.note.parent.iterdir()), [self.note])
 
     def test_the_date_defaults_to_today(self):
         before = date.today()

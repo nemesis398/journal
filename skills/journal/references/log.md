@@ -34,6 +34,7 @@ characters: the detail belongs in the note the line is about. The language is
 - **A lesson** goes to its home by the table in the `ai-memory` skill. One
   that you could not place becomes a line of its own that starts with
   `Memory candidate:`, so that the user finds it later.
+- **Unfinished work** belongs in a handoff, not in the log.
 
 ## Writing it
 
