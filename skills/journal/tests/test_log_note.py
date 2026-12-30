@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 from unittest import mock
 
@@ -164,6 +164,42 @@ class Add(LogCase):
         self.assertEqual(list(self.vault.iterdir()), [])
         self.assertFalse(self.state.exists())
 
+    def test_a_given_time_stands_in_front_of_the_line(self):
+        done = self.add(LINE, "--time", "09:05")
+        self.assertEqual((done.returncode, done.stderr), (0, ""))
+        self.assertEqual(done.stdout, f"{self.note}\n")
+        self.assertEqual(self.text().splitlines()[-1], f"- 09:05 {LINE}")
+
+    def test_an_earlier_time_follows_a_later_line(self):
+        old = "---\ntype: log\n---\n\n- 14:00 a\n"
+        self.existing(old)
+        self.assertEqual(self.add("b", "--time", "08:00").returncode, 0)
+        self.assertEqual(self.text(), old + "- 08:00 b\n")
+
+    def test_the_time_boundaries_are_accepted(self):
+        for given in ("00:00", "23:59"):
+            with self.subTest(given=given):
+                self.note.unlink(missing_ok=True)
+                done = self.add(LINE, "--time", given)
+                self.assertEqual((done.returncode, done.stderr), (0, ""))
+                self.assertEqual(self.text().splitlines()[-1], f"- {given} {LINE}")
+
+    def test_a_dry_run_with_a_time_writes_nothing(self):
+        done = self.add(LINE, "--time", "09:05", "--dry-run")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(done.stderr, "")
+        self.assertIn(f"- 09:05 {LINE}", done.stdout)
+        self.assertEqual(list(self.vault.iterdir()), [])
+        self.assertFalse(self.state.exists())
+
+    def test_without_a_time_the_time_of_the_write_is_used(self):
+        before = datetime.now().strftime("%H:%M")
+        done = self.add()
+        after = datetime.now().strftime("%H:%M")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        line = self.text().splitlines()[-1]
+        self.assertIn(line.split(" ")[1], {before, after})
+
     def test_two_sessions_at_once_lose_no_line(self):
         runs = [subprocess.Popen(
             [sys.executable, "-B", str(SCRIPTS / "log_note.py"), "add", "--line",
@@ -184,6 +220,19 @@ class Refuses(LogCase):
 
     def test_500_characters_are_the_limit(self):
         self.assertEqual(self.add("ü" * 500).returncode, 0)
+
+    def test_a_bad_time(self):
+        bad = ("9:05", "24:00", "12:60", "1205", "12:05:00", " 12:05", "12:05\n",
+               "\u0661\u0662:\u0660\u0665", "")
+        for given in bad:
+            for extra in ((), ("--dry-run",)):
+                with self.subTest(given=given, extra=extra):
+                    self.assertRefused(self.add(LINE, "--time", given, *extra))
+                    self.assertEqual(list(self.vault.iterdir()), [])
+
+    def test_an_unattended_run_with_a_bad_time_exits_3(self):
+        self.assertRefused(self.add(LINE, "--time", "9:05", attended=None), 3, "attended")
+        self.assertFalse(self.state.exists())
 
     def test_a_bad_date(self):
         self.assertRefused(self.run_script("log_note.py", "add", "--line", LINE,

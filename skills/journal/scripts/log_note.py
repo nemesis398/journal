@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Add one line to the day's log in the vault. Composes nothing.
 
-    log_note.py add --line TEXT [--date YYYY-MM-DD] [--dry-run]
+    log_note.py add --line TEXT [--date YYYY-MM-DD] [--time HH:MM] [--dry-run]
 
 Appends `- HH:MM TEXT` to `<vault.root>/<journal.log>/Log YYYY-MM-DD – HOST.md`
 and prints the note's path. HOST is the machine's short name in lowercase, so
-two machines never write into one note, and the time is the local time of the
-write. A new note gets its frontmatter first.
+two machines never write into one note, and without `--time` the time is the
+local time of the write. A new note gets its frontmatter first.
 
 Exit 0 on a write, 2 on input it refuses, 3 outside an attended session, the
 same rules session_note.py holds. Only one of the two writes: this one while
@@ -39,6 +39,8 @@ _REFUSED = {"Cc", "Zl", "Zp", "Cs"}
 # `_conflict-DATE`, or a translation. The first character ends the note's own
 # name, so the copy of a note with a longer name is not taken for this one's.
 _CONFLICT = re.compile(r"[ ._(].*(?:conflict|konflikt|conflit)", re.I)
+# HH:MM in ASCII digits, matched whole; `\d` and `$` would match more.
+_TIME = re.compile(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]")
 
 
 def host() -> str:
@@ -57,6 +59,13 @@ def checked_line(text: str) -> str:
         raise ValueError(f"the line has {len(line)} characters, the limit is {MAX_LINE}: "
                          "put the detail in the note the line is about")
     return line
+
+
+def checked_time(value: str) -> str:
+    """`value` as HH:MM, or ValueError when it is not one."""
+    if not isinstance(value, str) or not _TIME.fullmatch(value):
+        raise ValueError(f"the time must be HH:MM from 00:00 to 23:59: {value!r}")
+    return value
 
 
 def _refuse_conflict(target: Path) -> None:
@@ -82,7 +91,7 @@ def _joined(text: str, entry: str) -> str:
     return gap + entry + nl
 
 
-def _compose(line: str, day: date | None) -> tuple[Path, str, str, str]:
+def _compose(line: str, day: date | None, time: str | None = None) -> tuple[Path, str, str, str]:
     """The target, "created" or "appended", the text that is there, and the
     text to put after it."""
     if not dn.vault_root().is_dir():
@@ -92,7 +101,8 @@ def _compose(line: str, day: date | None) -> tuple[Path, str, str, str]:
     name = host()
     target = sn.log_dir() / f"Log {day.isoformat()} – {name}.md"
     _refuse_conflict(target)
-    entry = f"- {now:%H:%M} {line}"
+    stamp = f"{now:%H:%M}" if time is None else time
+    entry = f"- {stamp} {line}"
     there = target.exists()
     old = target.read_text(encoding="utf-8", newline="") if there else ""
     if old.strip():
@@ -133,8 +143,9 @@ def _create(target: Path, text: str) -> None:
 
 
 def add(session: str, line: str, day: date | None = None,
-        dry_run: bool = False) -> tuple[Path, str, str]:
-    """Add `line` to the log of `day`, today by default.
+        dry_run: bool = False, time: str | None = None) -> tuple[Path, str, str]:
+    """Add `line` to the log of `day`, today by default, at `time` (HH:MM)
+    when given.
 
     Holds the journal's lock, the one the other writers hold, so of two
     sessions that start the day's note at once the second adds to it. Raises
@@ -145,19 +156,21 @@ def add(session: str, line: str, day: date | None = None,
                          "session notes: use session_note.py write")
     sn.check_session(session)
     line = checked_line(line)
+    if time is not None:
+        time = checked_time(time)
     if dry_run:
-        target, what, old, new = _compose(line, day)
+        target, what, old, new = _compose(line, day, time)
         return target, what, old + new
     with dn.lock_path().open("w") as handle:
         fcntl.flock(handle, fcntl.LOCK_EX)
         try:
-            target, what, old, new = _compose(line, day)
+            target, what, old, new = _compose(line, day, time)
             if what == "created":
                 try:
                     _create(target, new)
                     return target, what, new
                 except FileExistsError:
-                    target, what, old, new = _compose(line, day)
+                    target, what, old, new = _compose(line, day, time)
             _append(target, new)
             return target, what, old + new
         finally:
@@ -174,6 +187,7 @@ def main(argv: list[str] | None = None) -> int:
     cmd.add_argument("--line", required=True,
                      help=f"one line of at most {MAX_LINE} characters, without the time")
     cmd.add_argument("--date", help="YYYY-MM-DD, default today")
+    cmd.add_argument("--time", help="HH:MM for something that happened earlier, default now")
     cmd.add_argument("--dry-run", action="store_true", help="print the note instead of writing it")
     args = parser.parse_args(argv)
 
@@ -185,7 +199,7 @@ def main(argv: list[str] | None = None) -> int:
         return 3
     try:
         day = date.fromisoformat(args.date) if args.date else None
-        target, what, text = add(sn.default_session(), args.line, day, args.dry_run)
+        target, what, text = add(sn.default_session(), args.line, day, args.dry_run, args.time)
     except (OSError, ValueError, LookupError) as exc:
         print(f"log_note: {exc}", file=sys.stderr)
         return 2

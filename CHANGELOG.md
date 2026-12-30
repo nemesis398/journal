@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.0
+
+- `log_note.py add` takes an optional `--time HH:MM`, for a line about
+  something that happened earlier. With it the line starts with that time
+  instead of the time of the write; without it nothing changes. The day stays
+  `--date`, else today, and the line still goes at the end of the note.
+- An invalid time, anything but two ASCII digits, a colon and two ASCII digits
+  from `00:00` to `23:59`, is refused with exit 2, also with `--dry-run`, and
+  an unattended run still exits 3 first.
+- `references/log.md` describes the option.
+
 ## 0.6.1
 
 - The Stop hooks no longer take a mention of the writer for a run of it. They

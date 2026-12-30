@@ -19,8 +19,11 @@ decision, a page.
 - 14:05 [[Style gallery]]: every style has three pictures now, made by a script. Source: the script's run.
 ```
 
-The writer puts the time in front, so leave it out. It refuses more than 500
-characters: the detail belongs in the note the line is about. The language is
+The writer puts the time in front, so leave it out of the line's text. It
+takes the time of the write unless `--time HH:MM` names the time something
+happened. `--time` does not change the day: for something that happened on an
+earlier day, `--date` is needed too. It refuses more than 500 characters: the
+detail belongs in the note the line is about. The language is
 `journal.languageRule` in Values.
 
 ## What a line is not enough for
@@ -46,11 +49,13 @@ and quotes:
 ```bash
 python3 -B "${CLAUDE_SKILL_DIR}/scripts/log_note.py" add \
   --line "$(cat "$SCRATCH/line.md")" \
-  [--date YYYY-MM-DD] [--dry-run]
+  [--date YYYY-MM-DD] [--time HH:MM] [--dry-run]
 ```
 
 It prints the path of the day's note, one per machine, and starts that note
-when there is none. Exit 2 means it refused the input: fix what it names and
+when there is none. `--time HH:MM` puts that time in front of the line instead
+of the time of the write, without moving the line to another day. Exit 2
+means it refused the input: fix what it names and
 run it again. When it names a conflicted copy, leave both files alone and tell
 the user, who has to merge them. When it names a key, tell the user which
 value to fix in which file. Exit 3 means a headless run, so write nothing and
